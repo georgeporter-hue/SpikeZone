@@ -9,7 +9,8 @@ import {
   useRef,
   useState,
 } from 'react'
-import { computeWaPoints, getEvent } from '@/lib/events'
+import { getEvent } from '@/lib/events'
+import { computeScorePoints } from '@/lib/score-engine'
 import {
   ACHIEVEMENTS,
   ATHLETES,
@@ -18,9 +19,10 @@ import {
   RESULTS,
   getAthlete,
 } from '@/lib/sample-data'
-import type { Result, VerificationStatus } from '@/lib/types'
+import type { Athlete, Category, Result, VerificationStatus } from '@/lib/types'
 
 const STORAGE_KEY = 'spikezone.results.v2'
+const ATHLETES_STORAGE_KEY = 'spikezone.athletes.v1'
 const SETTINGS_KEY = 'spikezone.settings.v1'
 
 export type CombinationMode = 'balanced' | 'verified-first' | 'latest'
@@ -32,7 +34,9 @@ interface Settings {
 }
 
 export interface AddResultInput {
+  competitionCategory?: Category | "Absolute"
   eventId: string
+  modality?: 'outdoor' | 'short-track'
   markValue: number
   markLabel: string
   wind: number | null
@@ -44,15 +48,16 @@ export interface AddResultInput {
 
 interface SpikeBreakdown {
   score: number
-  confidence: number
-  verifiedBest: number
-  allBest: number
-  contributing: { eventId: string; points: number; verified: boolean }[]
+  outdoorScore: number
+  shortTrackScore: number
+  contributing: { eventId: string; points: number; modality: 'outdoor' | 'short-track' }[]
 }
 
 interface StoreValue {
   ready: boolean
+  athletes: Athlete[]
   results: Result[]
+  updateAthlete: (id: string, patch: Partial<Athlete>) => void
   settings: Settings
   lastAddedId: string | null
   currentAthleteId: string
@@ -112,64 +117,100 @@ function computeSpike(
 ): SpikeBreakdown {
   const mine = results.filter((r) => r.athleteId === athleteId)
 
-  const bestPerEvent = (subset: Result[]) => {
-    const map = new Map<string, Result>()
-    for (const r of subset) {
-      const cur = map.get(r.eventId)
-      if (!cur || r.waPoints > cur.waPoints) map.set(r.eventId, r)
-    }
-    return Array.from(map.values()).sort((a, b) => b.waPoints - a.waPoints)
-  }
-
-  const approved = mine.filter((r) => r.status === 'approved')
-  const verifiedBestList = bestPerEvent(approved)
-  const allBestList = bestPerEvent(mine)
-
-  // Choose the pool according to combination rule
-  let pool = allBestList
-  if (mode === 'verified-first') {
-    pool = verifiedBestList.length ? verifiedBestList : allBestList
-  } else if (mode === 'latest') {
-    // weight best marks but from the latest season only when available
-    const latestYear = Math.max(
-      0,
-      ...mine.map((r) => new Date(r.date).getFullYear()),
+  const calculateModalScore = (
+    modality: 'outdoor' | 'short-track',
+  ): {
+    score: number
+    bestList: Result[]
+  } => {
+    const modalResults = mine.filter(
+      (r) =>
+        (r.modality ?? 'outdoor') === modality &&
+        r.isValid !== false,
     )
-    const latest = bestPerEvent(mine.filter((r) => new Date(r.date).getFullYear() === latestYear))
-    pool = latest.length ? latest : allBestList
+
+    const bestPerEvent = new Map<string, Result>()
+
+    for (const r of modalResults) {
+      const current = bestPerEvent.get(r.eventId)
+      if (!current || r.waPoints > current.waPoints) {
+        bestPerEvent.set(r.eventId, r)
+      }
+    }
+
+    const bestList = Array.from(bestPerEvent.values()).sort(
+      (a, b) => b.waPoints - a.waPoints,
+    )
+
+    return {
+      score: bestList.reduce((sum, r) => sum + r.waPoints, 0),
+      bestList,
+    }
   }
 
-  const top3 = pool.slice(0, 3)
-  const avg = top3.length ? top3.reduce((s, r) => s + r.waPoints, 0) / top3.length : 0
-  const score = Math.round(avg * 0.905)
+  const outdoor = calculateModalScore('outdoor')
+  const shortTrack = calculateModalScore('short-track')
 
-  const verifiedCount = top3.filter((r) => r.status === 'approved').length
-  const ratio = top3.length ? verifiedCount / top3.length : 0
-  const confidence = Math.max(0, Math.min(99, Math.round(50 + ratio * 42)))
+  const active =
+    mode === 'latest'
+      ? (() => {
+          const latestYear = Math.max(
+            0,
+            ...mine.map((r) => new Date(r.date).getFullYear()),
+          )
+
+          const latestOutdoor = outdoor.bestList.filter(
+            (r) => new Date(r.date).getFullYear() === latestYear,
+          )
+          const latestShortTrack = shortTrack.bestList.filter(
+            (r) => new Date(r.date).getFullYear() === latestYear,
+          )
+
+          const latest = [...latestOutdoor, ...latestShortTrack]
+          return latest.length ? latest : [...outdoor.bestList, ...shortTrack.bestList]
+        })()
+      : [...outdoor.bestList, ...shortTrack.bestList]
 
   return {
-    score,
-    confidence,
-    verifiedBest: verifiedBestList[0]?.waPoints ?? 0,
-    allBest: allBestList[0]?.waPoints ?? 0,
-    contributing: top3.map((r) => ({
+    score: outdoor.score,
+    outdoorScore: outdoor.score,
+    shortTrackScore: shortTrack.score,
+    contributing: active.map((r) => ({
       eventId: r.eventId,
       points: r.waPoints,
-      verified: r.status === 'approved',
+      modality: r.modality === 'short-track' ? 'short-track' : 'outdoor',
     })),
   }
 }
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false)
+  const [athletes, setAthletes] = useState<Athlete[]>(ATHLETES)
   const [results, setResults] = useState<Result[]>(RESULTS)
   const [settings, setSettingsState] = useState<Settings>(DEFAULT_SETTINGS)
   const [lastAddedId, setLastAddedId] = useState<string | null>(null)
   const idRef = useRef(1)
 
+  const updateAthlete = useCallback(
+    (id: string, patch: Partial<Athlete>) => {
+      setAthletes((prev) =>
+        prev.map((athlete) =>
+          athlete.id === id ? { ...athlete, ...patch } : athlete,
+        ),
+      )
+    },
+    [],
+  )
+
   // Hydrate from localStorage
   useEffect(() => {
     try {
+      const rawAthletes = localStorage.getItem(ATHLETES_STORAGE_KEY)
+      if (rawAthletes) {
+        const parsedAthletes = JSON.parse(rawAthletes) as Athlete[]
+        if (Array.isArray(parsedAthletes)) setAthletes(parsedAthletes)
+      }
+
       const raw = localStorage.getItem(STORAGE_KEY)
       if (raw) {
         const parsed = JSON.parse(raw) as Result[]
@@ -184,6 +225,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     setReady(true)
   }, [])
+
+  // Persist athletes
+  useEffect(() => {
+    if (!ready) return
+    try {
+      localStorage.setItem(
+        ATHLETES_STORAGE_KEY,
+        JSON.stringify(athletes),
+      )
+    } catch {
+      // ignore quota errors
+    }
+  }, [athletes, ready])
 
   // Persist results
   useEffect(() => {
@@ -213,6 +267,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         id,
         athleteId: CURRENT_ATHLETE_ID,
         eventId: input.eventId,
+        modality: input.modality ?? 'outdoor',
+        competitionCategory: input.competitionCategory,
         markValue: input.markValue,
         markLabel: input.markLabel,
         unit: getEvent(input.eventId)?.unit ?? '',
@@ -221,7 +277,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         competition: input.competition,
         status,
         fileUrl: input.fileUrl,
-        waPoints: computeWaPoints(input.eventId, athlete.sex, input.markValue),
+        waPoints: computeScorePoints(input.eventId, athlete.sex, input.markValue, input.modality ?? 'outdoor'),
         isPB: false,
         isSB: false,
         createdBy: 'self',
@@ -269,6 +325,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<StoreValue>(
     () => ({
       ready,
+      athletes,
+      updateAthlete,
       results,
       settings,
       lastAddedId,
@@ -281,7 +339,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       achievements: ACHIEVEMENTS,
       challenges: CHALLENGES,
     }),
-    [ready, results, settings, lastAddedId, addResult, simulateVerification, setSettings, resetDemo, spike],
+    [ready, athletes, updateAthlete, results, settings, lastAddedId, addResult, simulateVerification, setSettings, resetDemo, spike],
   )
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>

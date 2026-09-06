@@ -59,7 +59,7 @@ export function HomeScreen() {
     .slice(0, 3)
 
   // Current event ranking snapshot: Andalusia 100m
-  const snapshot = buildRanking(results, ATHLETES, 'Andalusia', {
+  const snapshot = buildRanking(results, ATHLETES, 'Region', {
     sex: me.sex,
     category: 'all',
     eventId: '100m',

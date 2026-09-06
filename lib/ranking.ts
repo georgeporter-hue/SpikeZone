@@ -4,9 +4,10 @@ import type { Athlete, Category, Result, Scope, Sex } from './types'
 
 export interface RankingFilters {
   sex: Sex
-  category: Category | 'all'
+  category: Category | 'Absolute' | 'all'
   eventId: string
   season: string // '2026' | '2025' | 'All-time'
+  region?: string
 }
 
 export interface RankingEntry {
@@ -17,14 +18,19 @@ export interface RankingEntry {
   isCurrent: boolean
 }
 
-function inScope(athlete: Athlete, scope: Scope, me: Athlete): boolean {
+function inScope(
+  athlete: Athlete,
+  scope: Scope,
+  me: Athlete,
+  selectedRegion?: string,
+): boolean {
   switch (scope) {
     case 'World':
       return true
     case 'Spain':
       return athlete.country === 'Spain'
-    case 'Andalusia':
-      return athlete.region === 'Andalusia'
+    case 'Region':
+      return athlete.region === (selectedRegion || me.region)
     case 'Friends':
       return athlete.id === me.id || me.friendIds.includes(athlete.id)
     default:
@@ -46,15 +52,33 @@ export function buildRanking(
 
   const eligible = athletes.filter(
     (a) =>
-      inScope(a, scope, me) &&
+      inScope(a, scope, me, filters.region) &&
       a.sex === filters.sex &&
-      (filters.category === 'all' || a.category === filters.category),
+      (filters.category === 'all' || filters.category === 'Absolute' || a.category === filters.category),
   )
 
   const entries: { athlete: Athlete; best: Result }[] = []
   for (const athlete of eligible) {
     let pool = results.filter(
-      (r) => r.athleteId === athlete.id && r.eventId === filters.eventId && r.status === "approved" && r.isValid !== false,
+      (r) =>
+        r.athleteId === athlete.id &&
+        r.eventId === filters.eventId &&
+        r.status === "approved" &&
+        r.isValid !== false &&
+        (
+          filters.category === "all" ||
+          (
+            filters.category === "Absolute"
+              ? (
+                  r.competitionCategory === "Absolute" ||
+                  (r.competitionCategory === undefined && athlete.category === "Senior")
+                )
+              : (
+                  r.competitionCategory === filters.category ||
+                  (r.competitionCategory === undefined && athlete.category === filters.category)
+                )
+          )
+        ),
     )
     if (filters.season !== 'All-time') {
       pool = pool.filter((r) => new Date(r.date).getFullYear() === Number(filters.season))
@@ -93,4 +117,75 @@ export function buildRanking(
   })
 
   return ranked
+}
+
+export function compareMyPb(
+  results: Result[],
+  athletes: Athlete[],
+  scope: Scope,
+  filters: RankingFilters,
+): {
+  myPb: Result | null
+  position: number | null
+  total: number
+} {
+  const me = athletes.find((a) => a.id === CURRENT_ATHLETE_ID)
+  const event = getEvent(filters.eventId)
+
+  if (!me || !event) {
+    return { myPb: null, position: null, total: 0 }
+  }
+
+  const myResults = results.filter(
+    (r) =>
+      r.athleteId === me.id &&
+      r.eventId === filters.eventId &&
+      r.status === "approved" &&
+      r.isValid !== false &&
+      (
+        filters.category === "all" ||
+        filters.category === "Absolute" ||
+        r.competitionCategory === filters.category ||
+        (r.competitionCategory === undefined && me.category === filters.category)
+      ),
+  )
+
+  const myPool =
+    filters.season === "All-time"
+      ? myResults
+      : myResults.filter(
+          (r) => new Date(r.date).getFullYear() === Number(filters.season),
+        )
+
+  if (myPool.length === 0) {
+    return { myPb: null, position: null, total: 0 }
+  }
+
+  const myPb = myPool.reduce((best, result) =>
+    event.lowerIsBetter
+      ? result.markValue < best.markValue
+        ? result
+        : best
+      : result.markValue > best.markValue
+        ? result
+        : best,
+  )
+
+  const ranking = buildRanking(results, athletes, scope, filters)
+
+  if (ranking.length === 0) {
+    return { myPb, position: null, total: 0 }
+  }
+
+  const betterCount = ranking.filter((entry) =>
+    event.lowerIsBetter
+      ? entry.best.markValue < myPb.markValue
+      : entry.best.markValue > myPb.markValue,
+  ).length
+
+  return {
+    myPb,
+    position: betterCount + 1,
+    total: ranking.length,
+  }
 }

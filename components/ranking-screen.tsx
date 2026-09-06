@@ -1,5 +1,6 @@
 'use client'
 
+import Image from 'next/image'
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { Globe, Info, Medal, Users } from 'lucide-react'
@@ -14,38 +15,131 @@ import {
   useDelayedReady,
 } from '@/components/ui/primitives'
 import { ATHLETES, useStore } from '@/components/store'
-import { buildRanking, type RankingEntry } from '@/lib/ranking'
+import { buildRanking, compareMyPb, type RankingEntry } from '@/lib/ranking'
 import { EVENTS, getEvent } from '@/lib/events'
 import { CURRENT_ATHLETE_ID } from '@/lib/sample-data'
 import { cn } from '@/lib/utils'
 import type { Category, Scope, Sex } from '@/lib/types'
+import { REGIONS } from '@/lib/regions'
 
 const SCOPES: { value: Scope; label: string }[] = [
   { value: 'World', label: 'World' },
   { value: 'Spain', label: 'Spain' },
-  { value: 'Andalusia', label: 'Andalusia' },
+  { value: 'Region', label: 'Region' },
   { value: 'Friends', label: 'Friends' },
 ]
 
 const SEASONS = ['2026', '2025', 'All-time']
-const CATEGORIES: (Category | 'all')[] = ['all', 'U12', 'U14', 'U16', 'U18', 'U20', 'U23', 'Senior', 'Master']
+
+
+const CATEGORIES: (Category | 'Absolute' | 'all')[] = ['all', 'U12', 'U14', 'U16', 'U18', 'U20', 'U23', 'Absolute', 'M35', 'M40', 'M45', 'M50', 'M55', 'M60', 'M65', 'M70']
 
 export function RankingScreen() {
   const ready = useDelayedReady()
   const { results } = useStore()
 
-  const [scope, setScope] = useState<Scope>('Andalusia')
+  const [scope, setScope] = useState<Scope>('Region')
   const [sex, setSex] = useState<Sex>('F')
-  const [category, setCategory] = useState<Category | 'all'>('all')
+  const [category, setCategory] = useState<Category | 'Absolute' | 'all'>('all')
   const [eventId, setEventId] = useState('100m')
   const [season, setSeason] = useState('2026')
+  const [region, setRegion] = useState('Andalusia')
+  const [isComparingPb, setIsComparingPb] = useState(false)
 
   const entries = useMemo(
-    () => buildRanking(results, ATHLETES, scope, { sex, category, eventId, season }),
-    [results, scope, sex, category, eventId, season],
+    () => buildRanking(results, ATHLETES, scope, { sex, category, eventId, season, region }),
+    [results, scope, sex, category, eventId, season, region],
+  )
+
+  const compareWorld = useMemo(
+    () =>
+      compareMyPb(results, ATHLETES, 'World', {
+        sex,
+        category,
+        eventId,
+        season,
+        region,
+      }),
+    [results, sex, category, eventId, season, region],
+  )
+
+  const compareSpain = useMemo(
+    () =>
+      compareMyPb(results, ATHLETES, 'Spain', {
+        sex,
+        category,
+        eventId,
+        season,
+        region,
+      }),
+    [results, sex, category, eventId, season, region],
+  )
+
+  const compareRegion = useMemo(
+    () =>
+      compareMyPb(results, ATHLETES, 'Region', {
+        sex,
+        category,
+        eventId,
+        season,
+        region,
+      }),
+    [results, sex, category, eventId, season, region],
+  )
+
+  const selectedRegion = useMemo(
+    () => REGIONS.find((r) => r.value === region),
+    [region],
   )
 
   const event = getEvent(eventId)
+
+  const compareButton = (
+    <div className="px-4 pt-3">
+      <button
+        type="button"
+        onClick={() => setIsComparingPb(!isComparingPb)}
+        className={cn(
+          "w-full rounded-2xl border p-3 text-left transition-all",
+          isComparingPb
+            ? "border-primary bg-primary/10 shadow-[0_0_0_1px_var(--primary),0_0_20px_-8px_var(--primary)]"
+            : "border-border bg-card hover:border-primary/40"
+        )}
+      >
+        <div className="flex items-center gap-3">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-lg">
+            ⚡
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold text-foreground">
+              Compare My PB
+            </p>
+
+            <p className="text-xs text-muted-foreground">
+              {isComparingPb
+                ? "Comparando tu PB con este ranking"
+                : "Compara tu mejor marca con otros rankings"}
+            </p>
+          </div>
+
+          <div
+            className={cn(
+              "flex h-6 w-11 items-center rounded-full p-1 transition-colors",
+              isComparingPb ? "bg-primary" : "bg-muted"
+            )}
+          >
+            <div
+              className={cn(
+                "size-4 rounded-full bg-white shadow-sm transition-transform",
+                isComparingPb && "translate-x-5"
+              )}
+            />
+          </div>
+        </div>
+      </button>
+    </div>
+  )
 
   return (
     <div>
@@ -82,6 +176,47 @@ export function RankingScreen() {
         </div>
       </div>
 
+      {/* Region selector */}
+      {scope === 'Region' && (
+        <div className="px-4 pt-4">
+          <label className="block cursor-pointer">
+            <div className="relative rounded-2xl border border-primary/30 bg-primary/10 p-3 shadow-sm transition-all hover:border-primary/50 hover:bg-primary/15 active:scale-[0.99]">
+              <div className="flex items-center gap-3">
+                <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-background">
+                  <img
+                    src={REGIONS.find((r) => r.value === region)?.flag ?? '/flags/andalusia.svg'}
+                    alt=""
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-primary">
+                    Community
+                  </p>
+                  <p className="truncate text-base font-bold text-foreground">
+                    {REGIONS.find((r) => r.value === region)?.label ?? 'Andalucía'}
+                  </p>
+                </div>
+                <span className="text-lg font-semibold text-primary">⌄</span>
+              </div>
+
+              <select
+                value={region}
+                onChange={(e) => setRegion(e.target.value)}
+                aria-label="Community"
+                className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+              >
+                {REGIONS.map((r) => (
+                  <option key={r.value} value={r.value}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </label>
+        </div>
+      )}
+
       {/* Filters */}
       <div className="space-y-3 px-4 py-4">
         <Segmented
@@ -103,7 +238,7 @@ export function RankingScreen() {
           <FilterSelect
             label="Category"
             value={category}
-            onChange={(v) => setCategory(v as Category | 'all')}
+            onChange={(v) => setCategory(v as Category | 'Absolute' | 'all')}
             options={CATEGORIES.map((c) => ({
               value: c,
               label: c === 'all' ? 'All ages' : c,
@@ -118,6 +253,80 @@ export function RankingScreen() {
         </div>
       </div>
 
+      {compareButton}
+
+      {isComparingPb && (
+        <div className="space-y-3 px-4 pb-3">
+          {[
+            { label: "World Ranking", flag: "🌍", result: compareWorld },
+            { label: "Spain Ranking", flag: "🇪🇸", result: compareSpain },
+            {
+              label: selectedRegion?.label ?? "Region Ranking",
+              flag: selectedRegion?.flag ?? "/flags/andalusia.svg",
+              result: compareRegion,
+            },
+          ].map(({ label, flag, result }) => (
+            <Card
+              key={label}
+              className="overflow-hidden border-primary/30 bg-primary/10 shadow-[0_0_24px_-8px_var(--primary)]"
+            >
+              <div className="p-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-primary/15 text-xl">
+                    {flag.startsWith("/") ? (
+                      <img
+                        src={flag}
+                        alt=""
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      flag
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-primary">
+                      {label}
+                    </p>
+
+                    {result.myPb ? (
+                      <p className="text-xl font-black text-foreground">
+                        {result.myPb.markValue}
+                        {event?.unit}
+                      </p>
+                    ) : (
+                      <p className="text-sm font-semibold text-muted-foreground">
+                        No PB available
+                      </p>
+                    )}
+                  </div>
+
+                  {result.position !== null && (
+                    <div className="text-right">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+                        Would rank
+                      </p>
+                      <p className="text-2xl font-black text-primary">
+                        #{result.position}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-3 flex items-center justify-between border-t border-primary/15 pt-3">
+                  <span className="text-xs text-muted-foreground">
+                    {event?.name} · {season}
+                  </span>
+                  <span className="text-xs font-semibold text-primary">
+                    {result.total} athletes
+                  </span>
+                </div>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+
       {/* List */}
       <div className="px-4 pb-6">
         {!ready ? (
@@ -127,7 +336,7 @@ export function RankingScreen() {
             ))}
           </div>
         ) : entries.length === 0 ? (
-          <EmptyScope scope={scope} onSwitch={() => setScope('Andalusia')} />
+          <EmptyScope scope={scope} onSwitch={() => setScope('Region')} />
         ) : (
           <RankingList entries={entries} eventUnit={event?.unit ?? ''} />
         )}
@@ -195,6 +404,9 @@ function RankingRow({ entry, eventUnit }: { entry: RankingEntry; eventUnit: stri
           {isCurrent && <Badge className="bg-primary/20 text-primary">You</Badge>}
         </div>
         <p className="truncate text-xs text-muted-foreground">
+          {athlete.club || 'Sin club'} · {athlete.region || 'Sin comunidad'}
+        </p>
+        <p className="truncate text-[10px] font-semibold uppercase tracking-wide text-muted-foreground/70">
           {athlete.category}
         </p>
       </div>

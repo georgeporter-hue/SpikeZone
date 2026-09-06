@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs>
+  <radialGradient id="bg" cx="35%" cy="25%" r="85%">
+    <stop offset="0%" stop-color="#34d399"/>
+    <stop offset="100%" stop-color="#065f46"/>
+  </radialGradient>
+  <filter id="shadow">
+    <feDropShadow dx="0" dy="10" stdDeviation="12" flood-opacity=".28"/>
+  </filter>
+</defs>
+
+<rect width="512" height="512" rx="256" fill="url(#bg)"/>
+
+<circle cx="256" cy="256" r="214" fill="none" stroke="white" stroke-opacity=".22" stroke-width="5"/>
+
+<path d="M-20 390 C120 330 180 470 330 390 S600 330 540 470"
+      fill="none" stroke="white" stroke-opacity=".12" stroke-width="28"/>
+
+<circle cx="256" cy="178" r="64" fill="#f1c7a5" filter="url(#shadow)"/>
+
+<path d="M194 165 Q205 100 256 105 Q310 101 320 165 Q282 140 194 165Z"
+      fill="#172033"/>
+
+<path d="M205 230 Q256 268 307 230 L335 355 Q256 405 177 355Z"
+      fill="#111827"/>
+
+<path d="M207 260 L135 330 L160 350 L238 294Z"
+      fill="#111827"/>
+
+<path d="M305 260 L377 315 L355 340 L282 294Z"
+      fill="#111827"/>
+
+<path d="M214 345 L190 435 L225 438 L256 355Z"
+      fill="#111827"/>
+
+<path d="M298 345 L325 435 L290 438 L256 355Z"
+      fill="#111827"/>
+
+<circle cx="232" cy="181" r="6" fill="#172033"/>
+<circle cx="280" cy="181" r="6" fill="#172033"/>
+
+<path d="M235 207 Q256 220 277 207"
+      fill="none" stroke="#9f5f4a" stroke-width="6" stroke-linecap="round"/>
+
+<text x="256" y="475"
+      text-anchor="middle"
+      font-family="Arial, sans-serif"
+      font-size="30"
+      font-weight="900"
+      fill="white"
+      opacity=".95">🏟️</text>
+</svg>

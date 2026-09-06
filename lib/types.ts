@@ -1,10 +1,10 @@
 export type Sex = 'M' | 'F'
 
-export type Category = 'U12' | 'U14' | 'U16' | 'U18' | 'U20' | 'U23' | 'Senior' | 'Master'
+export type Category = 'U12' | 'U14' | 'U16' | 'U18' | 'U20' | 'U23' | 'Senior' | 'M35' | 'M40' | 'M45' | 'M50' | 'M55' | 'M60' | 'M65' | 'M70'
 
 export type VerificationStatus = 'quick' | 'pending' | 'approved' | 'rejected'
 
-export type Scope = 'World' | 'Spain' | 'Andalusia' | 'Friends'
+export type Scope = 'World' | 'Spain' | 'Region' | 'Friends'
 
 export type Season = '2026' | '2025' | 'All-time'
 
@@ -38,6 +38,7 @@ export interface Result {
   id: string
   athleteId: string
   eventId: string
+  competitionCategory?: Category | "Absolute"
   modality?: 'outdoor' | 'short-track'
   /** Numeric mark used for comparison/sorting (seconds for track, metres for field) */
   markValue: number

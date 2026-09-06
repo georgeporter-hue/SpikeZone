@@ -42,13 +42,14 @@ const ACCEPTED = ['application/pdf', 'image/png', 'image/jpeg']
 
 export function AddResultScreen() {
   const router = useRouter()
-  const { addResult, settings } = useStore()
-  const me = getAthlete(CURRENT_ATHLETE_ID)!
+  const { addResult, settings, athletes } = useStore()
+  const me = athletes.find((athlete) => athlete.id === CURRENT_ATHLETE_ID) ?? getAthlete(CURRENT_ATHLETE_ID)!
   const myResults = useMyResults()
 
   const [step, setStep] = useState<Step>('modality')
   const [kind, setKind] = useState<Kind | null>(null)
   const [modality, setModality] = useState<Modality>('outdoor')
+  const [competitionCategory, setCompetitionCategory] = useState<"master" | "absolute">("master")
   const [eventId, setEventId] = useState<string | null>(null)
   const [markRaw, setMarkRaw] = useState('')
   const [wind, setWind] = useState('')
@@ -87,10 +88,17 @@ export function AddResultScreen() {
   }, [event, parsed, myResults, date])
 
   const athleteCategory = me.birthDate ? getCategory(me.birthDate) : me.category
-  const eventsForKind = EVENTS.filter((e) => e.kind === kind && isEventAllowed(athleteCategory, me.sex, modality, e.id))
+  const eligibilityCategory =
+    athleteCategory.startsWith("M") && competitionCategory === "absolute"
+      ? "Senior"
+      : athleteCategory
+
+  const eventsForKind = EVENTS.filter((e) =>
+    e.kind === kind && isEventAllowed(eligibilityCategory, me.sex, modality, e.id)
+  )
 
   const implementId = event?.id === "SP" || event?.id === "DT" || event?.id === "JT" || event?.id === "HT" ? event.id : null
-  const implementWeight = implementId ? getImplementWeight(athleteCategory, me.sex, implementId) : null
+  const implementWeight = implementId ? getImplementWeight(eligibilityCategory, me.sex, implementId) : null
 
   function validateDetails(): boolean {
     let ok = true
@@ -135,7 +143,9 @@ export function AddResultScreen() {
     setStep('submitting')
     setTimeout(() => {
       const result = addResult({
+        competitionCategory: athleteCategory.startsWith("M") && competitionCategory === "master" ? athleteCategory : "Absolute",
         eventId: event.id,
+        modality,
         markValue: parsed.value,
         markLabel: parsed.label,
         wind: noWind || event.kind === 'field' ? null : Number.parseFloat(wind || '0'),
@@ -179,7 +189,7 @@ export function AddResultScreen() {
             ? 'Submitting…'
             : `Step ${Math.min(stepIndex + 1, STEP_ORDER.length)} of ${STEP_ORDER.length}`
         }
-        back
+        back={false}
         showProfile={false}
       />
       <div className="px-4 pt-3">
@@ -221,6 +231,28 @@ export function AddResultScreen() {
 
 {step === 'kind' && (
           <StepShell title="What did you compete in?" hint="Pick a discipline to start.">
+            {athleteCategory.startsWith("M") && (
+              <div className="mb-4">
+                <p className="mb-2 text-sm font-medium">How did you compete?</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setCompetitionCategory("master")}
+                    className={competitionCategory === "master" ? "rounded-xl border-2 border-green-600 bg-green-600 text-white p-3 font-bold" : "rounded-xl border p-3"}
+                  >
+                    Master
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCompetitionCategory("absolute")}
+                    className={competitionCategory === "absolute" ? "rounded-xl border-2 border-green-600 bg-green-600 text-white p-3 font-bold" : "rounded-xl border p-3"}
+                  >
+                    Absolute
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-3">
               {(['track', 'field'] as Kind[]).map((k) => (
                 <button
@@ -250,6 +282,7 @@ export function AddResultScreen() {
                 </button>
               ))}
             </div>
+              <BackLink onClick={() => setStep("modality")} label="Back to track type" />
           </StepShell>
         )}
 
@@ -280,7 +313,7 @@ export function AddResultScreen() {
                 </button>
               ))}
             </div>
-            <BackLink onClick={() => setStep('kind')} label="Back to discipline" />
+            <BackLink onClick={() => setStep('modality')} label="Back to track type" />
           </StepShell>
         )}
 
