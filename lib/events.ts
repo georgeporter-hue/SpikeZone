@@ -1,4 +1,5 @@
 import type { EventDef, Sex } from './types'
+import { computeScorePoints, type ScoreModality } from './score-engine'
 
 export const EVENTS: EventDef[] = [
   { id: '100m', name: '100m', kind: 'track', unit: 's', lowerIsBetter: true },
@@ -46,44 +47,16 @@ export function getEvent(eventId: string): EventDef | undefined {
 }
 
 /**
- * Simplified World Athletics-style scoring coefficients.
- * Track:  points = a * (b - t)^c   (t in seconds, b is the zero-point time)
- * Field:  points = a * (d - b)^c   (d in metres, b is the zero-point distance)
- * Coefficients are tuned to produce plausible, realistic point values, not to
- * exactly reproduce the official tables (this is a prototype).
+ * Official World Athletics points for a mark. Thin wrapper kept for existing callers;
+ * the real implementation lives in lib/score-engine.ts.
  */
-type Coef = { a: number; b: number; c: number }
-
-const COEFFICIENTS: Record<string, Record<Sex, Coef>> = {
-  '100m': { F: { a: 39.3, b: 16.5, c: 2 }, M: { a: 42, b: 15.4, c: 2 } },
-  '200m': { F: { a: 9.8, b: 33.5, c: 2 }, M: { a: 10.6, b: 31, c: 2 } },
-  '400m': { F: { a: 3.05, b: 70, c: 2 }, M: { a: 3.31, b: 64, c: 2 } },
-  '800m': { F: { a: 0.62, b: 165, c: 2 }, M: { a: 0.66, b: 150, c: 2 } },
-  '1500m': { F: { a: 0.145, b: 340, c: 2 }, M: { a: 0.16, b: 305, c: 2 } },
-  '100mH': { F: { a: 30, b: 19, c: 2 }, M: { a: 30, b: 19, c: 2 } },
-  '110mH': { F: { a: 25, b: 20, c: 2 }, M: { a: 27, b: 19.5, c: 2 } },
-  '400mH': { F: { a: 2.6, b: 76, c: 2 }, M: { a: 2.85, b: 69, c: 2 } },
-  LJ: { F: { a: 190, b: 3.4, c: 1.6 }, M: { a: 175, b: 3.9, c: 1.6 } },
-  HJ: { F: { a: 560, b: 1.1, c: 1.5 }, M: { a: 520, b: 1.3, c: 1.5 } },
-  TJ: { F: { a: 95, b: 7.5, c: 1.6 }, M: { a: 90, b: 8.5, c: 1.6 } },
-  SP: { F: { a: 40, b: 4.5, c: 1.45 }, M: { a: 34, b: 5, c: 1.45 } },
-  JT: { F: { a: 12.5, b: 12, c: 1.4 }, M: { a: 10.5, b: 14, c: 1.4 } },
-}
-
-export function computeWaPoints(eventId: string, sex: Sex, markValue: number): number {
-  const event = getEvent(eventId)
-  const coef = COEFFICIENTS[eventId]?.[sex]
-  if (!event || !coef) return 0
-
-  let base: number
-  if (event.lowerIsBetter) {
-    base = coef.b - markValue
-  } else {
-    base = markValue - coef.b
-  }
-  if (base <= 0) return 0
-  const points = Math.round(coef.a * Math.pow(base, coef.c))
-  return Math.max(0, Math.min(1400, points))
+export function computeWaPoints(
+  eventId: string,
+  sex: Sex,
+  markValue: number,
+  modality: ScoreModality = 'outdoor',
+): number {
+  return computeScorePoints(eventId, sex, markValue, modality)
 }
 
 /**

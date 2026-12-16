@@ -68,8 +68,8 @@ export function AddResultScreen() {
 
   const projectedPoints = useMemo(() => {
     if (!event || !parsed) return 0
-    return computeWaPoints(event.id, me.sex, parsed.value)
-  }, [event, parsed, me.sex])
+    return computeWaPoints(event.id, me.sex, parsed.value, modality)
+  }, [event, parsed, me.sex, modality])
 
   // Project PB/SB against existing marks for this event
   const projection = useMemo(() => {
