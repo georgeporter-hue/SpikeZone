@@ -205,16 +205,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // Hydrate from localStorage
   useEffect(() => {
     try {
+      let knownAthletes: Athlete[] = ATHLETES
       const rawAthletes = localStorage.getItem(ATHLETES_STORAGE_KEY)
       if (rawAthletes) {
         const parsedAthletes = JSON.parse(rawAthletes) as Athlete[]
-        if (Array.isArray(parsedAthletes)) setAthletes(parsedAthletes)
+        if (Array.isArray(parsedAthletes)) {
+          knownAthletes = parsedAthletes
+          setAthletes(parsedAthletes)
+        }
       }
 
       const raw = localStorage.getItem(STORAGE_KEY)
       if (raw) {
         const parsed = JSON.parse(raw) as Result[]
-        if (Array.isArray(parsed) && parsed.length) setResults(parsed)
+        if (Array.isArray(parsed) && parsed.length) {
+          // Points saved by older versions used a different formula: recompute them.
+          const sexById = new Map(knownAthletes.map((a) => [a.id, a.sex]))
+          setResults(
+            parsed.map((r) => {
+              const sex = sexById.get(r.athleteId)
+              return sex
+                ? { ...r, waPoints: computeScorePoints(r.eventId, sex, r.markValue, r.modality ?? 'outdoor') }
+                : r
+            }),
+          )
+        }
       }
       const rawSettings = localStorage.getItem(SETTINGS_KEY)
       if (rawSettings) {

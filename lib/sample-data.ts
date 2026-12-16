@@ -1,4 +1,4 @@
-import { computeWaPoints } from './events'
+import { computeScorePoints } from './score-engine'
 import type { Achievement, Athlete, Challenge, Result, Sex } from './types'
 
 export const CURRENT_ATHLETE_ID = 'lucia'
@@ -34,7 +34,7 @@ function makeResult(
     competition,
     status,
     fileUrl,
-    waPoints: computeWaPoints(eventId, sex, markValue),
+    waPoints: computeScorePoints(eventId, sex, markValue),
     isPB,
     isSB,
     createdBy: 'seed',
